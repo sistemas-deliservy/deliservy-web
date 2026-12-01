@@ -136,9 +136,30 @@
   var sin=q.get('sin')==='1';
   // De dónde viene (Gilberth, 27-nov-2026: «haz que cuente también la visita»): el ?c= del enlace, o la red por el
   // parámetro que añade cada una al anuncio (Meta: fbclid o su navegador; Google: gclid/gbraid/wbraid), o «directo».
+  // 30-nov-2026 («¿de qué manera puedes darte cuenta sin editar nada ni en Meta, ni en YouTube, ni en ninguna
+  // campaña?»): sin tocar los anuncios, también DÓNDE dentro de cada red. Google: el número de campaña que su
+  // etiquetado automático pone en cada clic (gad_campaignid) o, si no viene, de qué aplicación o página llegó
+  // (YouTube o el buscador). Meta: Instagram o Facebook por su navegador. El video exacto de Meta no se puede saber
+  // así: sus anuncios de taxi llevan todos al mismo enlace.
+  // Del referrer, solo el dominio (en Android, la aplicación: android-app://com.google.android.youtube/).
+  var ref=((document.referrer||'').toLowerCase().split('/')[2])||'';
+  var CAMPANAS_GOOGLE={'24555823891':'googlebuscador','24543494622':'googleyoutube'};
+  var deYoutube=/(^|\.)youtube\.com$|^com\.google\.android\.youtube$/.test(ref);
+  function deGoogle(){
+    var id=q.get('gad_campaignid')||'';
+    if(Object.prototype.hasOwnProperty.call(CAMPANAS_GOOGLE,id)) return CAMPANAS_GOOGLE[id];
+    // Buscador = la página de Google o su aplicación; doubleclick, googlesyndication y lo demás se queda en «google».
+    return deYoutube ? 'googleyoutube'
+      : (/^(www\.)?google\.[a-z.]+$/.test(ref) || ref==='com.google.android.googlequicksearchbox') ? 'googlebuscador' : 'google';
+  }
+  function deMeta(){
+    return (/instagram/.test(ua) || /(^|\.)instagram\.com$/.test(ref)) ? 'metainstagram'
+      : (/fbav|fban|fb_iab|messenger/.test(ua) || /(^|\.)facebook\.com$/.test(ref)) ? 'metafacebook' : 'meta';
+  }
   var origen=(q.get('c')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,20)
-    || ((q.get('fbclid') || /instagram|fbav|fban|fb_iab|messenger/.test(ua)) ? 'meta'
-    : (q.get('gclid') || q.get('gbraid') || q.get('wbraid')) ? 'google' : 'directo');
+    || ((q.get('fbclid') || /instagram|fbav|fban|fb_iab|messenger/.test(ua)) ? deMeta()
+    : (q.get('gclid') || q.get('gbraid') || q.get('wbraid') || q.get('gad_source') || q.get('gad_campaignid')) ? deGoogle()
+    : deYoutube ? 'youtube' : 'directo');
   // La visita y el toque a WhatsApp quedan en qr_scan como taxi-<origen> y taxi-<origen>-wa (sin esperar respuesta).
   // No cuentan los robots (la revisión de los anuncios) ni la vuelta de Android sin WhatsApp (?sin=1).
   var robot=/bot|crawl|spider|preview|facebookexternalhit|headless|lighthouse/.test(ua);
@@ -149,7 +170,7 @@
   }
   if(!sin) contar('taxi-'+origen);
   // «Descargar la app» también dice de qué red vino (las «Campañas de descarga» del panel): meta-taxi o google-taxi.
-  var DESCARGA="https://api.deliservy.site/api/referral/r/"+(origen==='meta'?'meta-taxi':'google-taxi');
+  var DESCARGA="https://api.deliservy.site/api/referral/r/"+(origen.indexOf('meta')===0?'meta-taxi':'google-taxi');
   var t=encodeURIComponent(MSG);
   var volver=location.origin+location.pathname+'?sin=1';
   var wa=document.getElementById('wa');
