@@ -1,0 +1,4 @@
+# deliservy.com/r/<código> = api.deliservy.site/api/referral/r/<código> (7-dic-2026), para escribir cualquier enlace de
+# campaña con deliservy.com: la visita sigue contando con su código en «Campañas de descarga» y la API decide la tienda.
+# El de la API sigue igual (QR impresos, anuncios, la app).
+RedirectMatch 302 ^/r/([A-Za-z0-9_-]{1,60})/?$ https://api.deliservy.site/api/referral/r/$1

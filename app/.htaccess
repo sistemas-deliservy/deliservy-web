@@ -1,0 +1,6 @@
+# «Descarga la app» en deliservy.com/app (Gilberth, 7-dic-2026: los mensajes llevan deliservy.com, no api.deliservy.site).
+# Salta al enlace de siempre de la API, que no cambia: cuenta la visita en «Campañas de descarga» con el código
+# «deliservy» (el mismo que ya llevaban los mensajes) y manda el iPhone al App Store, el Android a Google Play y la
+# computadora a deliservy.com. Los enlaces viejos, las campañas y la app siguen igual.
+# Va con RedirectMatch (no con mod_rewrite) para que también /app sin barra salte directo, antes de que Apache la añada.
+RedirectMatch 302 ^/app/?$ https://api.deliservy.site/api/referral/r/deliservy
