@@ -107,7 +107,7 @@
 <h1>Pide comida en la app</h1>
 <div class="tarjeta">
 <p id="estado">Los restaurantes de Valencia y todo Carabobo, con el precio claro y tu pedido en el mapa. Descarga Deliservy gratis.</p>
-<a class="btn" id="app" href="https://api.deliservy.site/api/referral/r/google-comida" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4L11 12.2zM5 18h14v2H5z"/></svg>Descargar la app</a>
+<a class="btn" id="app" href="https://deliservy.com/r/google-comida" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4L11 12.2zM5 18h14v2H5z"/></svg>Descargar la app</a>
 <div id="compu">
   <div class="descarga">
     <img class="qr" src="/qr-descarga.png" alt="Código QR para descargar Deliservy en el teléfono" width="148" height="148">
@@ -135,7 +135,8 @@
   var ua=navigator.userAgent.toLowerCase();
   var tel=/iphone|ipad|ipod|android/.test(ua);
   var c=(new URLSearchParams(location.search).get('c')||'comida').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,30)||'comida';
-  var descarga='https://api.deliservy.site/api/referral/r/google-'+c;
+  // deliservy.com/r/<código> salta al mismo enlace de la API y cuenta igual (7-dic-2026: «ya no podemos mostrar los de la API»).
+  var descarga='https://deliservy.com/r/google-'+c;
   var app=document.getElementById('app');
   app.href=descarga;
   if(tel){
