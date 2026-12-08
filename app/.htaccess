@@ -1,6 +1,12 @@
-# «Descarga la app» en deliservy.com/app (Gilberth, 7-dic-2026: los mensajes llevan deliservy.com, no api.deliservy.site).
+# «Descarga la app» en deliservy.com/app (Gilberth, 7-dic-2026: «ya no podemos mostrar los de la API»).
 # Salta al enlace de siempre de la API, que no cambia: cuenta la visita en «Campañas de descarga» con el código
 # «deliservy» (el mismo que ya llevaban los mensajes) y manda el iPhone al App Store, el Android a Google Play y la
-# computadora a deliservy.com. Los enlaces viejos, las campañas y la app siguen igual.
-# Va con RedirectMatch (no con mod_rewrite) para que también /app sin barra salte directo, antes de que Apache la añada.
-RedirectMatch 302 ^/app/?$ https://api.deliservy.site/api/referral/r/deliservy
+# computadora a deliservy.com. Son saltos: la barra nunca se queda en api.deliservy.site.
+# Dentro de Instagram, Facebook, Messenger, TikTok… la API enseña una página puente en vez de saltar: esos van a
+# descarga.php, que la pide por dentro y la enseña aquí (la misma lista que EMBEBIDO en referral.controller.ts).
+# /app (sin barra) pasa antes por /app/: lo añade Apache, dentro de deliservy.com.
+# Los enlaces viejos, las campañas y la app siguen igual.
+RewriteEngine On
+RewriteCond %{HTTP_USER_AGENT} (instagram|fbav|fban|fb_iab|messenger|tiktok|musical_ly|snapchat|line/) [NC]
+RewriteRule ^$ /descarga.php?c=deliservy [L]
+RewriteRule ^$ https://api.deliservy.site/api/referral/r/deliservy [R=302,L]

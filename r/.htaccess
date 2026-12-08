@@ -1,4 +1,8 @@
 # deliservy.com/r/<código> = api.deliservy.site/api/referral/r/<código> (7-dic-2026), para escribir cualquier enlace de
-# campaña con deliservy.com: la visita sigue contando con su código en «Campañas de descarga» y la API decide la tienda.
-# El de la API sigue igual (QR impresos, anuncios, la app).
-RedirectMatch 302 ^/r/([A-Za-z0-9_-]{1,60})/?$ https://api.deliservy.site/api/referral/r/$1
+# descarga con deliservy.com: la visita sigue contando con su código en «Campañas de descarga» y la API decide la
+# tienda. Dentro de las apps de redes, descarga.php (ver app/.htaccess). El de la API sigue igual (QR impresos,
+# anuncios, la app).
+RewriteEngine On
+RewriteCond %{HTTP_USER_AGENT} (instagram|fbav|fban|fb_iab|messenger|tiktok|musical_ly|snapchat|line/) [NC]
+RewriteRule ^([A-Za-z0-9_-]{1,60})/?$ /descarga.php?c=$1 [L]
+RewriteRule ^([A-Za-z0-9_-]{1,60})/?$ https://api.deliservy.site/api/referral/r/$1 [R=302,L]
