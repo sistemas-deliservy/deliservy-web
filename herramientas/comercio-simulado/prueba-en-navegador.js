@@ -564,7 +564,7 @@ async function telefonoClaro(browser) {
   await esperar(1500);
   check('mostrar en la app: ahora sí, y aparecen «Pedidos» y «Billetera»', await page.isVisible('.mostrar-app.encendido') && !!(await page.$('[data-seccion="pedidos"]')));
   await foto(page, '44-mostrar-en-la-app-listo', true);
-  await page.click('.cabecera-tel .boton-icono');
+  await page.click('.cabecera-tel .boton-icono:has(.yo)');
   await page.waitForSelector('.lista-mas');
   await foto(page, '45-tu-cuenta-y-secciones');
   await page.keyboard.press('Escape');
