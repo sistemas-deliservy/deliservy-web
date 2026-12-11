@@ -693,6 +693,13 @@
       chat,
       sugerencias,
       h('div', { class: 'chat-barra' }, marcar, texto, enviar)));
+    // Lo que se escribió en «Buscar o ir a…» («Pedirle a Alisa: …», 11-dic-2026): queda escrito, listo para Enter.
+    if (typeof C.alisaPendiente === 'string' && C.alisaPendiente) {
+      texto.value = C.alisaPendiente;
+      C.alisaPendiente = null;
+      ajustar();
+      setTimeout(function () { try { texto.focus({ preventScroll: true }); texto.setSelectionRange(texto.value.length, texto.value.length); } catch (_) { /* nada */ } }, 60);
+    }
     chat.appendChild(C.cargando());
     C.pedir('GET', '/flota/alisa/historial?pagina=1&' + q(ctx)).then(function (x) {
       if (!v.viva()) return;

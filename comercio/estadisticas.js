@@ -4,6 +4,10 @@
  * Ventas por día, semana (lunes a domingo) o mes, en hora de Caracas; los más vendidos; el ticket promedio; las horas
  * fuertes; las calificaciones y las cancelaciones (las mismas de la app, `estadisticas-de-usuario.ts`) y las opiniones
  * con «Responder». Solo pedidos entregados: sin los de prueba ni los de flota.
+ *
+ * 11-dic-2026 (inteligencia.js): cada cifra con su cambio frente al periodo anterior del mismo largo, la media de 7
+ * días encima de las barras, el pronóstico del mes en «Este mes» y «Lo que dicen tus números». `#estadisticas/opiniones`
+ * abre directo las opiniones sin responder.
  */
 (function (raiz) {
   'use strict';
@@ -26,6 +30,7 @@
     return p;
   }
   function horaTexto(hh) {
+    if (C.inteligencia) return C.inteligencia.calc.horaTexto(hh);
     var n = Math.round(C.num(hh)) % 24;
     return (n % 12 === 0 ? 12 : n % 12) + (n < 12 ? ' a. m.' : ' p. m.');
   }
@@ -119,7 +124,7 @@
     };
     var r = resumen || {};
     var sinResp = C.interruptor('solo-sin-responder', estado.sinResponder, 'Solo sin responder', function (on) { estado.sinResponder = on; C.reemplazar(lista, C.cargando()); cargar(1).catch(function (e) { C.reemplazar(lista, C.tarjetaError(e)); }); }, { clase: 'chico' });
-    var t = h('div', { class: 'tarjeta' },
+    var t = h('div', { class: 'tarjeta tarjeta-opiniones', id: 'opiniones' },
       h('div', { class: 'cab-tarjeta' }, h('h2', null, 'Opiniones'), sinResp.caja),
       h('div', { class: 'cifras' },
         C.cifra('Promedio', r.promedio != null ? h('span', { class: 'con-estrella' }, ico('estrella', 'llena'), String(C.redondo(r.promedio)).replace('.', ',')) : '—'),
@@ -132,9 +137,44 @@
 
   // ── La sección ─────────────────────────────────────────────────────────────
 
-  function pintar(ctx, v, d) {
+  function totales(serie) {
+    return (serie || []).reduce(function (a, s) { a.pedidos += C.num(s.pedidos); a.ventas += C.num(s.ventasUsd); a.ganancia += C.num(s.gananciaUsd); return a; }, { pedidos: 0, ventas: 0, ganancia: 0 });
+  }
+
+  /** «Lo que dicen tus números»: frases cortas calculadas con este periodo y el anterior (inteligencia.js). */
+  function tarjetaLecturas(d, ant) {
+    var I = C.inteligencia;
+    if (!I) return null;
+    var lista = I.calc.lecturasDelPeriodo(d, ant, { agrupar: estado.agrupar });
+    if (!lista.length) return null;
+    return h('section', { class: 'tarjeta lecturas', 'aria-labelledby': 'titulo-lecturas' },
+      h('div', { class: 'importa-cab' }, h('span', { class: 'chispa-ico', 'aria-hidden': 'true' }, ico('chispa')),
+        h('div', { class: 'txt' }, h('h2', { id: 'titulo-lecturas' }, 'Lo que dicen tus números'))),
+      h('ul', { class: 'lecturas-lista' }, lista.map(function (x) {
+        return h('li', { class: x.tono ? 'tono-' + x.tono : null }, h('span', { class: 'importa-ico', 'aria-hidden': 'true' }, ico(x.icono)), h('p', null, I.trozos(x.partes)));
+      })));
+  }
+
+  /** El pronóstico del mes (solo en «Este mes», por día): lo que llevas y a dónde vas. */
+  function tarjetaPronosticoMes(serie, hist) {
+    var I = C.inteligencia;
+    if (!I || !hist || estado.rango !== 'mes' || estado.agrupar !== 'dia') return null;
+    var hoy = C.diaCaracas();
+    var pm = I.calc.pronosticoDelMes(serie, hoy, I.calc.porDiaDeLaSemana(hist.serie, 'ventasUsd'), 'ventasUsd');
+    if (!pm || !(pm.estimado > 0) || pm.faltanDias <= 0) return null;
+    return h('div', { class: 'tarjeta pronostico-mes' },
+      h('div', { class: 'pron-cab' }, ico('chispa'), h('b', null, 'Pronóstico de ', C.nombreDelMes(hoy.slice(0, 7)))),
+      h('b', { class: 'grande' }, '~' + C.dolares(pm.estimado)),
+      I.barra(pm.llevas / pm.estimado, 'pron-barra'),
+      h('p', { class: 'nota' }, 'Llevas ' + C.dolares(pm.llevas) + ' · ' + (pm.faltanDias === 1 ? 'falta 1 día' : 'faltan ' + pm.faltanDias + ' días') + '. ', 'Calculado con lo que vendes cada día de la semana.'));
+  }
+
+  function pintar(ctx, v, d, ant, antR, hist, aOpiniones) {
     var serie = Array.isArray(d.serie) ? d.serie : [];
-    var total = serie.reduce(function (a, s) { a.pedidos += C.num(s.pedidos); a.ventas += C.num(s.ventasUsd); a.ganancia += C.num(s.gananciaUsd); return a; }, { pedidos: 0, ventas: 0, ganancia: 0 });
+    var total = totales(serie);
+    var antes = ant ? totales(ant.serie) : null;
+    var I = C.inteligencia;
+    var delta = function (a, b) { return I && antes ? I.pastillaDeCambio(I.calc.cambio(a, b)) : null; };
     var formatos = {
       ventasUsd: function (x, eje) { return eje ? (x >= 1000 ? C.miles(x / 1000, 1) + 'k' : String(Math.round(x))) + ' $' : C.dolares(x); },
       gananciaUsd: function (x, eje) { return eje ? (x >= 1000 ? C.miles(x / 1000, 1) + 'k' : String(Math.round(x))) + ' $' : C.dolares(x); },
@@ -143,9 +183,13 @@
     var cajaGrafica = h('div', { class: 'caja-grafica' });
     var dibujar = function () {
       var m = estado.metrica;
-      C.reemplazar(cajaGrafica, serie.length ? C.graficas.barras(serie.map(function (s) {
+      // Con 14 días o más (por día), la media de 7 días encima: se ve la tendencia sin el ruido de cada día.
+      var conTendencia = !!I && estado.agrupar === 'dia' && serie.length >= 14;
+      C.reemplazar(cajaGrafica, serie.length ? [C.graficas.barras(serie.map(function (s) {
         return { etiqueta: etiquetaDe(s.periodo, estado.agrupar), valor: C.num(s[m]), titulo: etiquetaDe(s.periodo, estado.agrupar) };
-      }), { formato: formatos[m], rotulo: 'Ventas por periodo' }) : h('p', { class: 'nota relleno' }, 'Sin ventas en estas fechas.'));
+      }), { formato: formatos[m], rotulo: 'Ventas por periodo', linea: conTendencia ? I.calc.mediaMovil(serie.map(function (s) { return C.num(s[m]); }), 7) : null }),
+      conTendencia ? h('p', { class: 'leyenda-tendencia' }, h('span', { class: 'muestra', 'aria-hidden': 'true' }), 'Promedio de 7 días') : null]
+        : h('p', { class: 'nota relleno' }, 'Sin ventas en estas fechas.'));
     };
     var top = Array.isArray(d.top) ? d.top : [];
     var horas = Array.isArray(d.horas) ? d.horas : [];
@@ -165,10 +209,13 @@
         }, 'envolver'),
         C.segmentos('Ver por', [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']], estado.agrupar, function (g) { estado.agrupar = g; C.mostrar(); })),
       h('div', { class: 'cifras cuatro' },
-        C.cifra('Pedidos', String(Math.round(total.pedidos))),
-        C.cifra('Vendido', C.dolares(total.ventas)),
-        C.cifra('Tu ganancia', C.dolares(total.ganancia), 'verde'),
-        C.cifra('Ticket promedio', C.dolares(d.ticketPromedioUsd))),
+        C.cifra('Pedidos', String(Math.round(total.pedidos)), '', antes ? delta(total.pedidos, antes.pedidos) : null),
+        C.cifra('Vendido', C.dolares(total.ventas), '', antes ? delta(total.ventas, antes.ventas) : null),
+        C.cifra('Tu ganancia', C.dolares(total.ganancia), 'verde', antes ? delta(total.ganancia, antes.ganancia) : null),
+        C.cifra('Ticket promedio', C.dolares(d.ticketPromedioUsd), '', antes ? delta(d.ticketPromedioUsd, ant.ticketPromedioUsd) : null)),
+      antes && antR ? h('p', { class: 'nota comparado' }, 'Comparado con ', h('span', null, C.diaCorto(antR.desde) + ' – ' + C.diaCorto(antR.hasta)), '.') : null,
+      tarjetaPronosticoMes(serie, hist),
+      tarjetaLecturas(d, ant),
       h('div', { class: 'tarjeta' },
         h('div', { class: 'cab-tarjeta' }, h('h2', null, 'Ventas'),
           C.segmentos('Qué ver', [['ventasUsd', 'Vendido'], ['pedidos', 'Pedidos'], ['gananciaUsd', 'Ganancia']], estado.metrica, function (m) { estado.metrica = m; dibujar(); }, 'chico')),
@@ -184,15 +231,29 @@
       tarjetaOpiniones(ctx, v, d.opiniones),
     ]);
     dibujar();
+    if (aOpiniones) {
+      var op = C.documento.getElementById('opiniones');
+      if (op) { try { op.scrollIntoView({ block: 'start' }); } catch (_) { op.scrollIntoView(); } }
+    }
   }
 
   C.secciones.estadisticas = {
     id: 'estadisticas', titulo: 'Estadísticas', icono: 'estadisticas',
     visible: function (ctx) { return ctx.puede('estadisticas'); },
     mostrar: function (ctx, sub, v) {
+      // `#estadisticas/opiniones` (desde «Lo que importa ahora»): directo a las que faltan por responder.
+      var aOpiniones = sub[0] === 'opiniones';
+      if (aOpiniones) estado.sinResponder = true;
       var r = rangoDe(estado.rango);
-      C.pedir('GET', '/estadisticas?desde=' + r.desde + '&hasta=' + r.hasta + '&storeId=' + encodeURIComponent(ctx.tienda.storeId) + '&agrupar=' + estado.agrupar)
-        .then(function (d) { pintar(ctx, v, d || {}); }, function (e) { C.falloEnVista(v, e); });
+      var I = C.inteligencia;
+      var antR = I ? I.calc.periodoAnterior(r, estado.rango === 'mes' ? 'mes' : 'dias') : null;
+      var url = function (x) { return '/estadisticas?desde=' + x.desde + '&hasta=' + x.hasta + '&storeId=' + encodeURIComponent(ctx.tienda.storeId) + '&agrupar=' + estado.agrupar; };
+      Promise.all([
+        C.pedir('GET', url(r)),
+        // El periodo anterior y los 28 días (para el pronóstico del mes) son un extra: si fallan, no se ven y ya.
+        antR ? C.pedir('GET', url(antR)).catch(function () { return null; }) : null,
+        I && estado.rango === 'mes' ? I.historia(ctx).catch(function () { return null; }) : null,
+      ]).then(function (rr) { pintar(ctx, v, rr[0] || {}, rr[1], antR, rr[2], aOpiniones); }, function (e) { C.falloEnVista(v, e); });
     },
   };
 })(window);

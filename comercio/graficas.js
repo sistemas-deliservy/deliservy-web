@@ -20,7 +20,8 @@
   }
 
   /**
-   * Barras verticales. `datos`: [{ etiqueta, valor, titulo }]. `o.formato(valor)` para el eje y las cifras.
+   * Barras verticales. `datos`: [{ etiqueta, valor, titulo }]. `o.formato(valor)` para el eje y las cifras; `o.linea`
+   * (opcional): un valor por barra (o null) para dibujar una línea encima.
    * Devuelve la caja (un div) que se redibuja sola al cambiar de ancho.
    */
   function barras(datos, o) {
@@ -57,6 +58,17 @@
         hijos.push(barra);
         if (i % cada === 0 || i === n - 1 && n <= 12) hijos.push(svg('text', { x: (x + anchoBarra / 2).toFixed(1), y: alto - 9, class: 'g-etiqueta', 'text-anchor': 'middle' }, d.etiqueta));
       });
+      // La tendencia (11-dic-2026): una línea encima de las barras (la media de 7 días en Estadísticas).
+      if (Array.isArray(o.linea)) {
+        var trazo = '', abierto = false;
+        o.linea.forEach(function (val, i) {
+          if (val == null || !isFinite(val)) { abierto = false; return; }
+          var xl = izq + paso * i + paso / 2, yl = arriba + hh - (hh * Math.min(Math.max(0, val), max)) / max;
+          trazo += (abierto ? 'L' : 'M') + xl.toFixed(1) + ' ' + yl.toFixed(1);
+          abierto = true;
+        });
+        if (trazo) hijos.push(svg('path', { d: trazo, class: 'g-tendencia' }));
+      }
       if (mejor >= 0 && valMejor > 0 && n <= 40) {
         var xm = izq + paso * mejor + paso / 2;
         var ym = arriba + hh - (hh * valMejor) / max;

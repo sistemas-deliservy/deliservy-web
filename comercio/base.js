@@ -19,6 +19,40 @@
   var documento = raiz.document;
   var C = raiz.Comercio = raiz.Comercio || {};
 
+  // ── El tema (11-dic-2026): el del equipo (automático), claro u oscuro ───────
+  // Se pone aquí, en el primer guion, para que no se vea un destello del otro color al abrir. Lo elige cada persona en
+  // «Ajustes» (se guarda en este navegador); en «automático» manda el equipo, como antes. El CSS lee `data-tema`.
+  C.CLAVE_TEMA = 'deliservy_comercio_tema';
+  var COLOR_DE_BARRA = { claro: '#FFFFFF', oscuro: '#161616' };
+  var metasOriginales = null;
+  function temaGuardado() {
+    try { var t = raiz.localStorage.getItem(C.CLAVE_TEMA); return t === 'claro' || t === 'oscuro' ? t : 'auto'; } catch (_) { return 'auto'; }
+  }
+  function aplicarTema(t) {
+    var tema = t === 'claro' || t === 'oscuro' ? t : 'auto';
+    if (tema === 'auto') documento.documentElement.removeAttribute('data-tema');
+    else documento.documentElement.setAttribute('data-tema', tema);
+    // El color de la barra del teléfono (las dos <meta name="theme-color">) sigue al tema elegido.
+    var metas = documento.querySelectorAll('meta[name="theme-color"]');
+    if (!metasOriginales) metasOriginales = Array.prototype.map.call(metas, function (m) { return m.getAttribute('content'); });
+    Array.prototype.forEach.call(metas, function (m, i) { m.setAttribute('content', tema === 'auto' ? metasOriginales[i] : COLOR_DE_BARRA[tema]); });
+    return tema;
+  }
+  C.tema = {
+    actual: temaGuardado,
+    poner: function (t) {
+      try { if (t === 'claro' || t === 'oscuro') raiz.localStorage.setItem(C.CLAVE_TEMA, t); else raiz.localStorage.removeItem(C.CLAVE_TEMA); } catch (_) { /* sin almacén: solo esta vez */ }
+      return aplicarTema(t);
+    },
+    /** ¿Se está viendo en oscuro? (el mapa elige su estilo con esto). */
+    oscuro: function () {
+      var t = documento.documentElement.getAttribute('data-tema');
+      if (t === 'claro' || t === 'oscuro') return t === 'oscuro';
+      return !!(raiz.matchMedia && raiz.matchMedia('(prefers-color-scheme: dark)').matches);
+    },
+  };
+  aplicarTema(temaGuardado());
+
   // ── Dónde está la API ──────────────────────────────────────────────────────
   /** '' (relativo: las pruebas locales) en localhost; en cualquier otro sitio, la dirección entera de la API. */
   function baseDeLaApi(host) {
@@ -84,9 +118,25 @@
     return formatear(iso, mismoAnio ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
   }
   /** «5:07 p. m.» */
-  function hora(iso) { return formatear(iso, { hour: 'numeric', minute: '2-digit' }); }
+  function hora(iso) {
+    var t = formatear(iso, { hour: 'numeric', minute: '2-digit' });
+    // Sola, «5:07 p. m.» no la reconoce la capa de idioma (no tiene palabras): en inglés sale ya como «5:07 PM».
+    return C.idioma && C.idioma() === 'en' ? t.replace(/\s*a\.\s?m\./i, ' AM').replace(/\s*p\.\s?m\./i, ' PM') : t;
+  }
   /** «jueves 30 oct.» */
   function diaYFecha(iso) { return formatear(iso, { weekday: 'long', day: 'numeric', month: 'short' }); }
+  /** Los minutos enteros desde un instante hasta ahora (0 si es en el futuro o no es una fecha). */
+  function minutosDesde(iso, ahora) { var d = aFecha(iso); return d ? Math.max(0, Math.floor(((ahora == null ? Date.now() : ahora) - d.getTime()) / 60000)) : 0; }
+  /** «hace 5 min», «hace 2 h», «hace 3 d» (la capa de idioma ya sabe leer estas tres formas). */
+  function haceCuanto(iso, ahora) {
+    var m = minutosDesde(iso, ahora);
+    if (m < 1) return 'hace un momento';
+    if (m < 60) return 'hace ' + m + ' min';
+    if (m < 48 * 60) return 'hace ' + Math.floor(m / 60) + ' h';
+    return 'hace ' + Math.floor(m / 1440) + ' d';
+  }
+  /** La hora de Caracas con decimales (17,5 = las 5:30 p. m.): para repartir el día. */
+  function horaDecimalCaracas(ms) { var d = new Date((ms == null ? Date.now() : ms) + CARACAS_MS); return d.getUTCHours() + d.getUTCMinutes() / 60; }
   /** 'AAAA-MM-DD' de hoy (o de un instante) en Caracas. */
   function diaCaracas(ms) { return new Date((ms == null ? Date.now() : ms) + CARACAS_MS).toISOString().slice(0, 10); }
   function sumarDias(dia, n) { var d = new Date(dia + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -133,6 +183,8 @@
     if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
     return /^[24]\d{9}$/.test(d);
   }
+  /** ¿Un teléfono o tablet (sin ratón)? Ahí no se enseñan atajos de teclado. */
+  function esTactil() { return !!(raiz.matchMedia && raiz.matchMedia('(hover: none) and (pointer: coarse)').matches); }
   function inicial(t) { var s = String(t == null ? '' : t).trim(); return s ? s.charAt(0).toUpperCase() : 'D'; }
   function sinTildes(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
@@ -230,6 +282,19 @@
     ojo: ['M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z', 'M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0'],
     recargar: ['M20 11a8 8 0 1 0-2.3 5.7', 'M20 5v6h-6'],
     filtro: ['M4 5h16l-6 7v6l-4 2v-8z'],
+    // Los del 11-dic-2026: lo «inteligente», la paleta, los ajustes, imprimir y la tendencia.
+    chispa: ['M11 3.5l1.9 4.6 4.6 1.9-4.6 1.9L11 16.5l-1.9-4.6L4.5 10l4.6-1.9z', 'M18.5 15l.9 1.6 1.6.9-1.6.9-.9 1.6-.9-1.6-1.6-.9 1.6-.9z'],
+    ajustes: ['M4 7h9', 'M17 7h3', 'M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M4 17h3', 'M11 17h9', 'M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0'],
+    teclado: ['M3 6.5h18v11H3z', 'M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01', 'M8 14h8'],
+    luna: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
+    sol: ['M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0', 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'],
+    sinRed: ['M2 8.5a15 15 0 0 1 5-2.8', 'M11 5.5a15 15 0 0 1 11 3', 'M5.5 12a10 10 0 0 1 4-2', 'M14.5 10.5a10 10 0 0 1 4 1.5', 'M9 15.5a5 5 0 0 1 6 0', 'M12 19h.01', 'M3 3l18 18'],
+    imprimir: ['M7 9V3.5h10V9', 'M7 17H4V9h16v8h-3', 'M7 13.5h10V21H7z'],
+    compartir: ['M12 15V3.5', 'M8 7.5l4-4 4 4', 'M5 11.5V20h14v-8.5'],
+    sube: ['M3 17l6-6 4 4 8-8', 'M15 7h6v6'],
+    baja: ['M3 7l6 6 4-4 8 8', 'M15 17h6v-6'],
+    pantalla: ['M3.5 5h17v11h-17z', 'M9 20h6', 'M12 16v4'],
+    rayo: ['M13 3 5 13.5h6L10 21l8-10.5h-6z'],
   };
   function ico(nombre, clase) {
     var svg = documento.createElementNS(NS, 'svg');
@@ -628,11 +693,11 @@
   Object.assign(C, {
     documento: documento, num: num, redondo: redondo, miles: miles, dolares: dolares, bolivares: bolivares, porcentaje: porcentaje,
     conSigno: conSigno, plural: plural, leerNumero: leerNumero, enCampo: enCampo,
-    aFecha: aFecha, fechaHora: fechaHora, fechaCorta: fechaCorta, diaMes: diaMes, hora: hora, diaYFecha: diaYFecha, diaCaracas: diaCaracas,
+    aFecha: aFecha, minutosDesde: minutosDesde, haceCuanto: haceCuanto, horaDecimalCaracas: horaDecimalCaracas, fechaHora: fechaHora, fechaCorta: fechaCorta, diaMes: diaMes, hora: hora, diaYFecha: diaYFecha, diaCaracas: diaCaracas,
     sumarDias: sumarDias, lunesDe: lunesDe, diaDeLaSemana: diaDeLaSemana, primeroDelMes: primeroDelMes, ultimoDelMes: ultimoDelMes,
     sumarMeses: sumarMeses, diaCorto: diaCorto, nombreDelMes: nombreDelMes, rangoDe: rangoDe, textoDelRango: textoDelRango,
     MESES: MESES, MESES_CORTOS: MESES_CORTOS, DIAS: DIAS, CARACAS_MS: CARACAS_MS,
-    telefonoParaVer: telefonoParaVer, telefonoValido: telefonoValido, inicial: inicial, sinTildes: sinTildes,
+    telefonoParaVer: telefonoParaVer, telefonoValido: telefonoValido, inicial: inicial, sinTildes: sinTildes, esTactil: esTactil,
     fotoSegura: fotoSegura, hrefSeguro: hrefSeguro,
     h: h, poner: poner, dato: dato, vaciar: vaciar, reemplazar: reemplazar, unidos: unidos, ico: ico, svg: svg, NS: NS,
     almacen: almacen, sesion: sesion, pedir: pedir, mensajeDe: mensajeDe, guardarArchivo: guardarArchivo,

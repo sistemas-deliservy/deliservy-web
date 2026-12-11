@@ -196,20 +196,21 @@ El HTML sigue escrito SOLO en español; el inglés sale de `herramientas/idioma/
 claro/oscuro, inglés, `.htaccess` con los mismos encabezados). Contrato y capturas: carpeta
 `…/Documents/Deliservy - Panel del comercio (propuesta 24-oct-2026)/` (`CONTRATO-panel-del-comercio.md`).
 
-- Varios guiones con `defer`, en orden: `base.js` (utilidades, `h()`, la red, ventanas) · `mapa.js` · `fotos.js` ·
-  `graficas.js` · `plan.js` · una por sección (`pedidos`, `productos`, `vendedores`, `billetera`, `flota`, `estadisticas`,
-  `tienda`) ·
+- Varios guiones con `defer`, en orden: `base.js` (utilidades, `h()`, la red, ventanas, el tema) · `mapa.js` · `fotos.js` ·
+  `graficas.js` · `inteligencia.js` · `plan.js` · una por sección (`pedidos`, `productos`, `vendedores`, `billetera`,
+  `flota`, `estadisticas`, `tienda`) · `ajustes.js` · `comandos.js` ·
   `app.js` (entrar, el marco, la consulta de pedidos nuevos cada 10 s). Mapa: MapLibre + pmtiles en `comercio/mapa/`, con
   los estilos de `www.deliservy.website/mapa/estilos/`. Tono de pedido nuevo: `comercio/sonidos/pedido.mp3` (copia del de
   la app).
 - Habla con `https://api.deliservy.site/api/comercio/*` (en localhost, relativo) con el token en `Authorization`; el
-  buscador de direcciones, con `/api/client/address/*` (sin token). CSP en el `<meta>`: solo lo nuestro, `worker-src blob:`
-  por MapLibre y `connect-src` a `www.deliservy.website` por el mapa. Nada de `innerHTML` con datos.
+  buscador de direcciones, con `/api/client/address/*` (sin token). CSP en el `<meta>`: solo lo nuestro, `worker-src 'self'
+  blob:` (el trabajador `sw.js` y MapLibre) y `connect-src` a `www.deliservy.website` por el mapa. Nada de `innerHTML` con
+  datos.
 - Probar: `node herramientas/comercio-simulado/servidor.js` (API simulada en el puerto 8787; código 123456; Ana
   `0412-555-0101`, el cajero `0412-555-0102`) y `node herramientas/comercio-simulado/prueba-en-navegador.js` (Chrome con
   playwright-core; falla con un error de consola, una violación de la CSP o scroll horizontal).
-- Idioma: `diccionario-comercio.json` + `siempre-comercio.json` (lo que manda la API); `aplicar.py` mira todos los
-  `comercio/*.js`.
+- Idioma: `diccionario-comercio.json` + `siempre-comercio.json` (lo que manda la API); `aplicar.py` mira los
+  `comercio/*.js` de su lista (un guion nuevo hay que AGREGARLO a esa lista, o sus frases no entran en la capa).
 - «Mi plan» (`plan.js`, §7 del contrato): el cobro de Deliservy por producto (5 %, mínimo 0,20 y máximo 0,99 por
   unidad; Premium la mitad, Deluxe nada; con promoción de 0 %, nada) y las membresías (Premium 14,99 $, Deluxe 25,99 $
   al mes), con «Quiero…» y «Pagar membresía» por tarjeta de débito o crédito, pago móvil o transferencia, como la tienda
@@ -217,3 +218,27 @@ claro/oscuro, inglés, `.htaccess` con los mismos encabezados). Contrato y captu
   fija sus rutas: las de la API simulada (`GET plan`, `POST plan/solicitar`, `plan/pagar/cotizar`, `plan/pagar`) son la
   propuesta.
 - ⚠️ Orden al desplegar: primero la API (rama `panel-comercio` del servidor), después `comercio/` a Ferozo.
+
+### El panel inteligente — 11-dic-2026
+
+Gilberth: «que sea una app muy inteligente y moderna». Todo en el navegador, con lo que la API YA da (`/hoy`,
+`/estadisticas`, `/productos`): **ninguna ruta nueva**, así que no cambia el orden de despliegue.
+
+- `inteligencia.js`: «Lo que importa ahora» en Hoy (pedidos sin abrir, el «para recoger» que espera, el más vendido
+  agotado, la hora fuerte que viene, opiniones sin responder, cancelaciones, la semana frente a la anterior, productos sin
+  foto; máx. 4), el pronóstico del día dentro de «Ventas de hoy» (lo normal de ese día de la semana en 28 días + qué parte
+  del día ya pasó según la hora de los pedidos) y, en Estadísticas, el cambio frente al periodo anterior, la media de 7
+  días, el pronóstico del mes y «Lo que dicen tus números». Las cuentas son puras (`C.inteligencia.calc`) y tienen su
+  prueba sin navegador: `node herramientas/comercio-simulado/prueba-inteligencia.js`.
+- `comandos.js`: la paleta (Ctrl/⌘ K o «/»): secciones, acciones, un número → el pedido, productos por nombre, «Pedirle a
+  Alisa: …» (rellena el chat de la flota), tema, idioma; y los atajos (`?`, `g` + letra).
+- `ajustes.js`: tema claro/oscuro/automático (se guarda en el equipo: `data-tema` en `<html>`; el CSS oscuro va en
+  `:root[data-tema="oscuro"]` y en el `@media` con `:not([data-tema="claro"])`), leer los pedidos en voz alta (cocina),
+  pantalla siempre encendida (Wake Lock, para la tablet), instalar como app, el sonido.
+- PWA: `app.webmanifest`, `sw.js` (alcance `/comercio/`: la página de red primero, los `?v=` de la caché; la API, el
+  simulado y el `.mp3` nunca) e `iconos/`. ⚠️ Al cambiar los guiones, subir el `?v=` de TODOS en `index.html` y la
+  `VERSION` de `sw.js`; el `.htaccess` sirve `sw.js` y el manifiesto con `no-cache`.
+- También: minutos de espera en cada pedido en curso (ámbar a los 12, rojo a los 20), «Imprimir comanda» (papel de
+  58/80 mm, `@media print`), la banda «Sin conexión», se pone al día al volver a la pestaña, aviso del sistema que abre el
+  pedido, el número de pendientes en el icono de la app.
+- Prueba en el navegador de todo esto: `SOLO=nuevo node herramientas/comercio-simulado/prueba-en-navegador.js`.

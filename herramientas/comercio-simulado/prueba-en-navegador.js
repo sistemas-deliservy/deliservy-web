@@ -6,7 +6,9 @@
  * verdad: entrar (número sin tienda, código malo), cada sección, el pedido nuevo (sonido, título, «Nuevo»), «No puedo
  * preparar» en dos pasos, «Listo para recoger», exportar, fotos (recorte a 2000 px y el fallo), el 409 del grupo,
  * vendedores externos, el retiro con código, la flota (pagar, pedir con botones y con Alisa, el motorizado en vivo),
- * «Mostrar en la app» (falta algo / todo bien), el horario, trabajadores, el cajero y la sesión vencida. En teléfono
+ * «Mostrar en la app» (falta algo / todo bien), el horario, trabajadores, el cajero y la sesión vencida. Y lo del 11-dic-2026
+ * (`SOLO=nuevo`): «Lo que importa ahora», el pronóstico, la paleta (Ctrl K), la comanda, los atajos, los ajustes, sin red y
+ * la PWA. En teléfono
  * (390 × 844) y computadora (1366 × 900), en claro, en oscuro y en inglés. Falla si hay un error en la consola, una
  * violación de la CSP o la página se sale de ancho.
  *
@@ -739,6 +741,98 @@ async function ingles(browser) {
   check('inglés: nada de la página queda en español', sinTraducir.length === 0, sinTraducir.slice(0, 8).join(' | '));
 }
 
+async function loNuevo(browser) {
+  titulo('Lo nuevo del 11-dic-2026: lo que importa, el pronóstico, la paleta, la comanda, los ajustes, sin red');
+  const faltan = new Set();
+  for (const enIngles of [false, true]) {
+    const suf = enIngles ? ' · inglés' : '';
+    const grupo = enIngles ? 'nuevo-ingles' : 'nuevo';
+    await simulado('/__simulado/reiniciar');
+    const { ctx, page, errores } = await abrir(browser, { viewport: COMPUTADORA, ingles: enIngles });
+    await entrar(page, TEL.dueno);
+    const juntar = async () => (await page.evaluate(() => (window.idiomaFaltantes ? window.idiomaFaltantes() : []))).forEach((x) => faltan.add(x));
+    await page.waitForSelector('.tarjeta.importa:not([hidden]) .importa-item', { timeout: 8000 }).catch(() => {});
+    const importa = await page.$$eval('.importa-item', (l) => l.map((x) => x.getAttribute('data-id')));
+    check('Hoy: «Lo que importa ahora» con los pedidos sin abrir' + suf, importa.length >= 1 && importa.length <= 4 && importa[0] === 'sin-abrir', importa.join(','));
+    check('Hoy: el pronóstico dentro de «Ventas de hoy»' + suf, await page.isVisible('.pronostico'));
+    check('Hoy: cuánto lleva cada pedido en curso' + suf, (await page.$$('.fp-espera')).length >= 1);
+    await foto(page, enGrupo(grupo, 'hoy-lo-que-importa'));
+    // La paleta: Ctrl K, un número de pedido y Enter.
+    await page.keyboard.press('Control+k');
+    await page.waitForSelector('#paleta-q');
+    await esperar(300);
+    await foto(page, enGrupo(grupo, 'paleta'));
+    await page.type('#paleta-q', '2603');
+    await esperar(300);
+    check('paleta: «Abrir el pedido #2603» primero' + suf, /#2603/.test(await textoDe(page, '.paleta-item[aria-selected="true"]')));
+    await juntar();
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.imprimir-comanda', { timeout: 8000 }).catch(() => {});
+    check('paleta: Enter abre el pedido' + suf, (await page.evaluate(() => location.hash)) === '#pedidos/2603');
+    // La comanda: se arma, se imprime y se quita.
+    await page.evaluate(() => { window.__impreso = ''; window.print = () => { window.__impreso = document.getElementById('comanda-impresa').innerText; }; });
+    await page.click('.imprimir-comanda');
+    await esperar(400);
+    const comanda = await page.evaluate(() => window.__impreso);
+    check('comanda: el número y el total' + suf, (enIngles ? /Order #2603/ : /Pedido #2603/).test(comanda) && /\$/.test(comanda), comanda.slice(0, 60));
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    check('comanda: se quita al terminar' + suf, !(await page.$('#comanda-impresa')));
+    // Atajos: «?» y «g» + «e».
+    await page.keyboard.press('Shift+Slash');
+    await page.waitForSelector('.atajos');
+    await juntar();
+    await foto(page, enGrupo(grupo, 'atajos'));
+    await page.keyboard.press('Escape');
+    await esperar(300);
+    await page.keyboard.press('g');
+    await page.keyboard.press('e');
+    await esperar(1500);
+    check('atajo g e: Estadísticas' + suf, (await page.evaluate(() => location.hash)) === '#estadisticas');
+    await page.locator('.segmentos button').nth(2).click(); // «Este mes»
+    await page.waitForSelector('.tarjeta.lecturas', { timeout: 8000 }).catch(() => {});
+    check('Estadísticas: «Lo que dicen tus números» y el pronóstico del mes' + suf, await page.isVisible('.tarjeta.lecturas') && await page.isVisible('.pronostico-mes'));
+    check('Estadísticas: el cambio frente al periodo anterior' + suf, (await page.$$('.cifra .delta')).length >= 1 && /\d/.test(await textoDe(page, '.nota.comparado')));
+    await juntar();
+    await foto(page, enGrupo(grupo, 'estadisticas-este-mes'));
+    await sinAnchoDeMas(page, 'estadísticas, este mes' + suf);
+    // Ajustes: el tema oscuro se guarda en este equipo.
+    await ir(page, '#hoy', 900);
+    await page.click('.yo-fila .boton-icono.chico');
+    await page.waitForSelector('.ajustes');
+    await juntar();
+    await foto(page, enGrupo(grupo, 'ajustes'));
+    await page.locator('.ajustes .segmentos button').nth(2).click();
+    await esperar(300);
+    check('ajustes: tema oscuro' + suf, (await page.evaluate(() => document.documentElement.getAttribute('data-tema'))) === 'oscuro');
+    await page.reload();
+    await page.waitForSelector('.cab-seccion h1');
+    check('ajustes: el tema se queda al recargar' + suf, (await page.evaluate(() => document.documentElement.getAttribute('data-tema'))) === 'oscuro');
+    await page.evaluate(() => window.Comercio.tema.poner('auto'));
+    check('ajustes: «automático» quita el tema' + suf, !(await page.evaluate(() => document.documentElement.getAttribute('data-tema'))));
+    // Sin red: la banda, y de vuelta.
+    await ctx.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await esperar(500);
+    check('sin red: la banda lo dice' + suf, await page.isVisible('.banda.sin-red'));
+    await juntar();
+    await ctx.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await esperar(1500);
+    check('con red: la banda se va' + suf, !(await page.isVisible('.banda.sin-red')));
+    // La app instalable: el manifiesto y el trabajador.
+    const sw = await page.evaluate(() => navigator.serviceWorker.getRegistration('/comercio/').then((r) => !!r));
+    check('PWA: el trabajador registrado en /comercio/' + suf, sw);
+    const man = await page.evaluate(() => fetch('/comercio/app.webmanifest').then((r) => r.json()).then((j) => j.start_url + ' ' + j.icons.length));
+    check('PWA: el manifiesto con sus iconos' + suf, man === '/comercio/#hoy 3', man);
+    const csp = await page.evaluate(() => window.__csp.length);
+    check('sin violaciones de la CSP · lo nuevo' + suf, csp === 0, String(csp));
+    revisarErrores('lo nuevo' + suf, errores, page, []);
+    await ctx.close();
+  }
+  const sinTraducir = [...faltan];
+  check('inglés: lo nuevo, todo traducido', sinTraducir.length === 0, sinTraducir.slice(0, 8).join(' | '));
+}
+
 (async () => {
   fs.mkdirSync(CAPTURAS, { recursive: true });
   try { await fetch(BASE + '/comercio/'); } catch (_) {
@@ -754,6 +848,7 @@ async function ingles(browser) {
     if (quiere('computadora')) { await computadora(browser, false); await computadora(browser, true); }
     if (quiere('oscuro')) await telefonoOscuro(browser);
     if (quiere('ingles')) await ingles(browser);
+    if (quiere('nuevo')) await loNuevo(browser);
   } catch (e) {
     mal++;
     fallos.push('se cortó: ' + (e && e.message ? e.message.split('\n')[0] : e));

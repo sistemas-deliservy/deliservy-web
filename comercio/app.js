@@ -6,6 +6,12 @@
  * aviso de pedido nuevo: cada 10 s se pregunta `pedidos/nuevos` (nada de socket con la cuenta del comercio: dejaría
  * mudo el aviso del teléfono), y al llegar uno suena el tono de la app, sale el aviso del navegador si dio permiso,
  * el título de la pestaña parpadea y el pedido lleva la pastilla «Nuevo».
+ *
+ * 11-dic-2026: «Buscar o ir a…» (Ctrl K, comandos.js) y «Ajustes» (ajustes.js) en el marco; la banda de «Sin
+ * conexión» (y al volver la red, la sección se pone al día sola); al volver a la pestaña después de un rato, lo que se
+ * está mirando se recarga; los pedidos nuevos también se leen en voz alta (si se activó), ponen su número en el icono
+ * de la app instalada y, donde el navegador no deja crear el aviso desde la página (Android), lo crea el trabajador.
+ * Al recargar una sección sola (cada 20 o 30 s) ya no vuelve a hacer la animación de entrada.
  */
 (function (raiz) {
   'use strict';
@@ -41,6 +47,7 @@
     C.almacen.guardar(CLAVE_VISTOS, vistos);
     nuevos.pendientes = nuevos.pendientes.filter(function (x) { return x !== id; });
     if (!nuevos.pendientes.length) pararTitulo();
+    if (C.ajustes) C.ajustes.insignia(nuevos.pendientes.length);
   };
 
   function tiendaPorId(id) { return ctx.tiendas.filter(function (t) { return Number(t.storeId) === Number(id); })[0] || null; }
@@ -60,14 +67,15 @@
   /** Un texto que la capa de idioma no alcanza (la pista de un <textarea>, el título de la pestaña, un aviso del sistema). */
   C.segunIdioma = function (es, en) { return idiomaActual() === 'en' ? en : es; };
   C.traducir = function (t) { return typeof raiz.idiomaTraducir === 'function' ? raiz.idiomaTraducir(t) : t; };
+  C.cambiarIdioma = function () {
+    try { raiz.localStorage.setItem(C.CLAVE_IDIOMA, idiomaActual() === 'en' ? 'es' : 'en'); } catch (_) { /* sin almacén: no se recuerda */ }
+    raiz.location.reload();
+  };
   function botonIdioma(clase) {
     var en = idiomaActual() === 'en';
     return h('button', {
       class: clase || 'idioma', type: 'button', 'data-idioma': 'no', title: en ? 'Cambiar a español' : 'Switch to English',
-      onclick: function () {
-        try { raiz.localStorage.setItem(C.CLAVE_IDIOMA, en ? 'es' : 'en'); } catch (_) { /* sin almacén: no se recuerda */ }
-        raiz.location.reload();
-      },
+      onclick: C.cambiarIdioma,
     }, en ? '🌐 Español' : '🌐 English');
   }
 
@@ -215,6 +223,7 @@
   function seccionesVisibles() {
     return ORDEN.filter(function (id) { var s = C.secciones[id]; return s && s.visible(ctx); });
   }
+  C.seccionesVisibles = seccionesVisibles;
   function selectorDeTienda(clase) {
     if (ctx.tiendas.length < 2) return dato('span', { class: 'tienda-unica' }, ctx.tienda ? ctx.tienda.nombre : '');
     var sel = h('select', { class: 'selector-tienda ' + (clase || ''), 'aria-label': 'Tienda', 'data-idioma': 'no' },
@@ -229,6 +238,14 @@
     C.almacen.guardar(C.CLAVE_TIENDA, t.storeId);
     pintarMarco();
     mostrar();
+  }
+  C.elegirTienda = elegirTienda;
+  /** «Buscar o ir a…» en el marco: la barra lateral (con su atajo) y la cabecera del teléfono. */
+  function botonBuscar(enTelefono) {
+    if (!C.comandos) return null;
+    if (enTelefono) return h('button', { class: 'boton-icono', type: 'button', 'aria-label': 'Buscar o ir a…', onclick: function () { C.comandos.abrir(); } }, ico('buscar'));
+    return h('button', { class: 'buscar-rapido', type: 'button', 'aria-label': 'Buscar o ir a…', title: 'Buscar o ir a…', onclick: function () { C.comandos.abrir(); } },
+      ico('buscar'), h('span', { class: 'txt' }, 'Buscar'), h('span', { class: 'kbd-grupo', 'aria-hidden': 'true' }, h('kbd', null, C.comandos.TECLA), h('kbd', null, 'K')));
   }
   function enlaceDeSeccion(id, actual, clase, corto) {
     var s = C.secciones[id];
@@ -250,15 +267,18 @@
     var lateral = h('aside', { class: 'lateral', 'aria-label': 'Secciones' },
       h('div', { class: 'lateral-marca' }, logo(), h('div', null, h('b', null, 'Deliservy'), h('small', null, 'Panel del comercio'))),
       h('div', { class: 'lateral-tienda' }, ctx.tiendas.length > 1 ? h('span', { class: 'etq-mini' }, 'Tienda') : null, selectorDeTienda()),
+      botonBuscar(false),
       h('nav', { class: 'lateral-nav' }, visibles.map(function (id) { return enlaceDeSeccion(id, actual); })),
       h('div', { class: 'lateral-pie' },
         h('div', { class: 'yo-fila' }, dato('span', { class: 'yo', 'aria-hidden': 'true' }, C.inicial(nombre)),
-          h('div', { class: 'txt' }, dato('b', null, nombre), h('small', null, rolTexto()))),
+          h('div', { class: 'txt' }, dato('b', null, nombre), h('small', null, rolTexto())),
+          C.ajustes ? h('button', { class: 'boton-icono chico', type: 'button', 'aria-label': 'Ajustes', title: 'Ajustes', onclick: function () { C.ajustes.abrir(); } }, ico('ajustes')) : null),
         h('div', { class: 'botones-pie' }, botonIdioma('idioma'), h('button', { class: 'salir', type: 'button', onclick: salir }, ico('salir'), h('span', null, 'Salir')))));
     // En el teléfono: la barra de arriba y la de abajo (con «Más» si no caben).
     var cabTel = h('header', { class: 'cabecera-tel' },
       logo('logo-cab'),
       h('div', { class: 'titulo' }, h('small', null, 'Panel del comercio'), selectorDeTienda('en-cabecera')),
+      botonBuscar(true),
       h('button', { class: 'boton-icono', type: 'button', 'aria-label': 'Tu cuenta', onclick: function () { abrirMas(visibles, C.seccionActual(), true); } }, dato('span', { class: 'yo chico', 'aria-hidden': 'true' }, C.inicial(nombre))));
     var porUso = visibles.slice().sort(function (a, b) { return prioridad(a) - prioridad(b); });
     var enBarra = visibles.length <= 5 ? visibles : visibles.filter(function (id) { return porUso.indexOf(id) < 4; });
@@ -287,7 +307,9 @@
           a.addEventListener('click', function () { d.cerrar(); });
           return a;
         })),
-        h('div', { class: 'botones' }, botonIdioma('btn borde chico'), h('button', { class: 'btn borde chico', type: 'button', onclick: function () { d.cerrar(); salir(); } }, ico('salir'), 'Salir')),
+        h('div', { class: 'botones' }, botonIdioma('btn borde chico'),
+          C.ajustes ? h('button', { class: 'btn borde chico', type: 'button', onclick: function () { d.cerrar(); C.ajustes.abrir(); } }, ico('ajustes'), 'Ajustes') : null,
+          h('button', { class: 'btn borde chico', type: 'button', onclick: function () { d.cerrar(); salir(); } }, ico('salir'), 'Salir')),
       ],
     });
   }
@@ -298,6 +320,7 @@
     var z = documento.getElementById('zona-avisos');
     if (!z) return;
     C.vaciar(z);
+    if (sinRed()) z.appendChild(h('div', { class: 'banda sin-red', role: 'status' }, ico('sinRed'), h('span', null, 'Sin conexión. Lo que ves puede no estar al día: se pone al día solo cuando vuelva la red.')));
     (ctx.avisos || []).filter(function (t) { return typeof t === 'string' && t.trim(); }).slice(0, 3).forEach(function (t) {
       z.appendChild(h('div', { class: 'banda info', role: 'status' }, ico('info'), h('span', null, t)));
     });
@@ -307,6 +330,32 @@
     }
     z.hidden = !z.firstChild;
   }
+
+  // ── La red y la pestaña: ponerse al día solo ───────────────────────────────
+
+  function sinRed() { return raiz.navigator && raiz.navigator.onLine === false; }
+  /** ¿Se puede recargar lo que se mira sin perder nada? (no un formulario a medias ni una ventana abierta). */
+  function sePuedeRecargar() {
+    if (!ctx.cuenta || documento.querySelector('.capa-dialogo')) return false;
+    var r = seccionDelHash();
+    if (r.id === 'hoy' || r.id === 'billetera' || r.id === 'estadisticas') return true;
+    if (r.id === 'pedidos') return true;
+    if (r.id === 'flota') return !r.sub.length || r.sub[0] === 'pedido';
+    return false;
+  }
+  raiz.addEventListener('offline', pintarAvisos);
+  raiz.addEventListener('online', function () {
+    pintarAvisos();
+    if (!ctx.cuenta) return;
+    C.avisar('Conexión de vuelta');
+    if (sePuedeRecargar()) mostrar();
+  });
+  var ocultaDesde = 0;
+  documento.addEventListener('visibilitychange', function () {
+    if (documento.visibilityState === 'hidden') { ocultaDesde = Date.now(); return; }
+    if (ocultaDesde && Date.now() - ocultaDesde > 60000 && sePuedeRecargar()) mostrar();
+    ocultaDesde = 0;
+  });
 
   // ── Las secciones ──────────────────────────────────────────────────────────
 
@@ -324,11 +373,15 @@
   };
   C.contenido = function () { return documento.getElementById('contenido'); };
   /** Pinta la sección en el contenido (si la vista sigue viva). */
+  var ultimaVista = null;
   C.enContenido = function (v, nodos) {
     var c = C.contenido();
     if (!c || (v && !v.viva())) return;
+    // La misma vista que se recarga sola (cada 20 o 30 s): sin la animación de entrada (no parpadea).
+    var misma = v && ultimaVista === v && !c.querySelector('.cargando');
+    ultimaVista = v || null;
     C.vaciar(c);
-    c.appendChild(h('div', { class: 'vista' }, nodos));
+    c.appendChild(h('div', { class: 'vista' + (misma ? ' quieta' : '') }, nodos));
   };
   C.falloEnVista = function (v, e, reintentar) {
     if (e && e.status === 401) return; // ya se fue a entrar
@@ -372,6 +425,7 @@
       pintarMarco();
       mostrar();
       empezarConsulta();
+      if (C.ajustes) C.ajustes.pedirCerrojo();
     }, function (e) {
       if (e.status === 401) return;
       pintar(h('div', { class: 'entrar' }, C.tarjetaError(e, arrancar), h('div', { class: 'botones centro' }, h('button', { class: 'btn borde chico', type: 'button', onclick: salir }, 'Salir'))));
@@ -398,6 +452,7 @@
     return sonido;
   }
   /** Los navegadores no dejan sonar nada antes de que la persona toque la página: se «desbloquea» con su primer toque. */
+  C.probarSonido = function () { desbloquearSonido(true); };
   function desbloquearSonido(probar) {
     var a = elSonido();
     if (!a) return;
@@ -424,17 +479,23 @@
   }
   function avisoDelNavegador(p, tienda) {
     if (!('Notification' in raiz) || raiz.Notification.permission !== 'granted') return;
+    var titulo = C.traducir(p.titulo || ('Nuevo pedido #' + p.id));
+    var opciones = { body: String(p.comanda || '').slice(0, 180), tag: 'pedido-' + p.id, icon: '/comercio/iconos/icono-192.png', badge: '/comercio/iconos/insignia-96.png', lang: idiomaActual() };
     try {
-      var n = new raiz.Notification(C.traducir(p.titulo || ('Nuevo pedido #' + p.id)), {
-        body: String(p.comanda || '').slice(0, 180), tag: 'pedido-' + p.id, icon: '/assets/logo-icon.png', lang: idiomaActual(),
-      });
+      var n = new raiz.Notification(titulo, opciones);
       n.onclick = function () {
         try { raiz.focus(); } catch (_) { /* nada */ }
         if (tienda && ctx.tienda && tienda.storeId !== ctx.tienda.storeId) elegirTienda(tienda.storeId);
         C.ir('#pedidos/' + p.id);
         n.close();
       };
-    } catch (_) { /* algunos navegadores solo lo dejan desde un service worker: queda el sonido y el título */ }
+    } catch (_) {
+      // Android (y otros) solo lo dejan desde el trabajador: al tocarlo, él le pide a esta pestaña que abra el pedido.
+      if (C.ajustes) {
+        C.ajustes.avisoPorTrabajador(titulo, Object.assign(opciones, { data: { hash: '#pedidos/' + p.id, storeId: tienda ? tienda.storeId : null }, renotify: true, requireInteraction: true }))
+          .catch(function () { /* queda el sonido y el título */ });
+      }
+    }
   }
 
   // El título de la pestaña parpadea hasta que la persona vuelve a la página.
@@ -496,10 +557,12 @@
     nuevos.reloj = null;
     nuevos.desde = {};
     nuevos.pendientes = [];
+    if (C.ajustes) C.ajustes.insignia(0);
   }
   function llegaron(lista, tienda) {
     lista.forEach(function (p) { nuevos.pendientes.push(Number(p.id)); avisoDelNavegador(p, tienda); });
     sonar();
+    if (C.ajustes) { C.ajustes.leerPedidos(lista); C.ajustes.insignia(nuevos.pendientes.length); }
     // Suena otra vez cada 30 s (hasta 3 veces) mientras nadie lo abra.
     nuevos.repeticiones = 0;
     clearInterval(nuevos.relojRepetir);
@@ -523,6 +586,17 @@
 
   // ── El permiso del navegador para avisar (se pide una vez, con cuidado) ─────
 
+  /** Pide el permiso del navegador para avisar (desde la tarjeta de «Hoy» o desde la paleta). */
+  C.activarAvisos = function () {
+    desbloquearSonido(false);
+    if (!('Notification' in raiz)) return Promise.resolve(false);
+    return Promise.resolve(raiz.Notification.requestPermission()).then(function (p) {
+      if (p === 'granted') C.avisar('Avisos activados');
+      else C.almacen.guardar(CLAVE_AVISOS, 'no');
+      return p === 'granted';
+    }, function () { return false; });
+  };
+
   /** La tarjeta «¿Te avisamos…?» (en «Hoy»), o null si ya contestó o el navegador no puede. */
   C.tarjetaPermisoDeAvisos = function () {
     if (!('Notification' in raiz) || raiz.Notification.permission !== 'default' || C.almacen.leer(CLAVE_AVISOS) === 'no') return null;
@@ -531,14 +605,7 @@
       h('div', { class: 'icono-grande' }, ico('campana')),
       h('div', { class: 'txt' }, h('b', null, '¿Te avisamos de cada pedido nuevo?'), h('p', { class: 'nota' }, 'Aunque tengas el panel en otra pestaña.')),
       h('div', { class: 'botones' },
-        h('button', { class: 'btn chico', type: 'button', onclick: function () {
-          raiz.Notification.requestPermission().then(function (p) {
-            tarjeta.remove();
-            if (p === 'granted') C.avisar('Avisos activados');
-            else C.almacen.guardar(CLAVE_AVISOS, 'no');
-          }, function () { tarjeta.remove(); });
-          desbloquearSonido(false);
-        } }, 'Activar avisos'),
+        h('button', { class: 'btn chico', type: 'button', onclick: function () { C.activarAvisos().then(function () { tarjeta.remove(); }); } }, 'Activar avisos'),
         h('button', { class: 'btn borde chico', type: 'button', onclick: function () { C.almacen.guardar(CLAVE_AVISOS, 'no'); tarjeta.remove(); } }, 'Ahora no')));
     return tarjeta;
   };

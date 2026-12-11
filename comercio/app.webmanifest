@@ -1,0 +1,26 @@
+{
+  "id": "/comercio/",
+  "name": "Deliservy · Panel del comercio",
+  "short_name": "Mi tienda",
+  "description": "El panel de tu tienda en Deliservy: pedidos, productos, billetera, flota y estadísticas.",
+  "lang": "es-VE",
+  "dir": "ltr",
+  "start_url": "/comercio/#hoy",
+  "scope": "/comercio/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F2F2F5",
+  "theme_color": "#FFFFFF",
+  "categories": ["business", "food", "productivity"],
+  "icons": [
+    { "src": "/comercio/iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/comercio/iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/comercio/iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pedidos", "short_name": "Pedidos", "url": "/comercio/#pedidos", "icons": [{ "src": "/comercio/iconos/icono-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Pedir motorizado", "short_name": "Motorizado", "url": "/comercio/#flota/pedir", "icons": [{ "src": "/comercio/iconos/icono-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Productos", "short_name": "Productos", "url": "/comercio/#productos", "icons": [{ "src": "/comercio/iconos/icono-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Estadísticas", "short_name": "Estadísticas", "url": "/comercio/#estadisticas", "icons": [{ "src": "/comercio/iconos/icono-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}

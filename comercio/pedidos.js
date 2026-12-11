@@ -24,13 +24,18 @@
     var est = C.estadoDelPedido(p.estado, p.paraRecoger, visto);
     var lineas = String(p.comanda || '').split('\n').filter(Boolean);
     var cartel = p.cartel && p.cartel.titulo && (p.repartidor || p.estado >= 100) ? h('span', { class: 'cartel-linea' }, ico('moto'), dato('span', null, p.cartel.titulo)) : null;
+    // En curso: cuánto lleva desde que llegó (11-dic-2026). Si sigue preparándose, en ámbar a los 12 min y en rojo a los 20.
+    var activo = p.estado >= 1 && p.estado < 200 && !o.conFecha;
+    var espera = activo ? C.minutosDesde(p.creadoEn) : 0;
+    var tarde = activo && p.estado === 1 ? (espera >= 20 ? ' muy-tarde' : espera >= 12 ? ' tarde' : '') : '';
     return h('a', { class: 'fila-pedido' + (est[0] === 'Nuevo' ? ' es-nuevo' : ''), href: '#pedidos/' + p.id },
       h('div', { class: 'fp-cab' },
         h('b', { class: 'fp-num' }, '#' + p.id),
         C.pill(est[0], est[1]),
         p.paraRecoger ? C.pill('Para recoger', 'azul') : null,
         p.canalTexto ? h('span', { class: 'pill' }, p.canalTexto) : null,
-        h('span', { class: 'fp-hora' }, o.conFecha ? C.fechaHora(p.creadoEn) : C.hora(p.creadoEn))),
+        h('span', { class: 'fp-hora' }, o.conFecha ? C.fechaHora(p.creadoEn) : C.hora(p.creadoEn),
+          activo ? h('span', { class: 'fp-espera' + tarde }, ' · ' + espera + ' min') : null)),
       h('div', { class: 'fp-cuerpo' },
         h('div', { class: 'fp-comanda' }, lineas.slice(0, 3).map(function (l) { return dato('span', null, l); }),
           lineas.length > 3 ? h('span', { class: 'mas-lineas' }, '+' + (lineas.length - 3) + ' más') : null),
@@ -83,6 +88,8 @@
     C.enContenido(v, [
       C.cabeceraDeSeccion(['Hola, ', dato('span', null, nombre)], [dato('span', null, ctx.tienda.nombre), ' · ', C.diaYFecha(new Date())]),
       C.tarjetaPermisoDeAvisos(),
+      // Lo que importa ahora y el pronóstico (11-dic-2026): se llenan solos con lo que ya da la API (inteligencia.js).
+      C.inteligencia ? C.inteligencia.tarjetaImporta(ctx, v, d) : null,
       h('div', { class: 'rejilla-hoy' },
         tarjetaDeuda(ctx, d.flota),
         deApp ? h('div', { class: 'tarjeta' },
@@ -90,7 +97,8 @@
           h('div', { class: 'cifras' },
             C.cifra('Vendido', C.dolares(vh.ventasUsd)),
             C.cifra('Pedidos', String(Math.round(C.num(vh.pedidos)))),
-            C.cifra('Tu ganancia', C.dolares(vh.gananciaUsd), 'verde'))) : null,
+            C.cifra('Tu ganancia', C.dolares(vh.gananciaUsd), 'verde')),
+          C.inteligencia ? C.inteligencia.cajaPronostico(ctx, v, vh.ventasUsd) : null) : null,
         tarjetaSaldo(d.saldo),
         !deApp && ctx.tienda.flota && ctx.puede('flota_pedir') ? h('div', { class: 'tarjeta accion-flota' },
           h('div', { class: 'icono-grande' }, ico('moto')),
@@ -352,6 +360,7 @@
       C.enContenido(v, [
         h('a', { class: 'volver', href: '#pedidos' }, ico('atras'), 'Pedidos'),
         h('div', { class: 'cab-pedido' },
+          C.boton('Imprimir comanda', { class: 'btn borde chico imprimir-comanda', onclick: function () { imprimirComanda(ctx, d, p); } }, 'imprimir'),
           h('h1', null, 'Pedido #' + p.id),
           h('div', { class: 'chips' }, C.pill(est[0], est[1]), p.paraRecoger ? C.pill('Para recoger', 'azul') : null,
             d.canalTexto ? h('span', { class: 'pill' }, d.canalTexto) : null),
@@ -395,6 +404,54 @@
       if (e.status === 404) C.enContenido(v, [h('a', { class: 'volver', href: '#pedidos' }, ico('atras'), 'Pedidos'), C.vacio('No encontramos ese pedido', 'Puede ser de otra tienda o de otra cuenta.', null, 'buscar')]);
       else C.falloEnVista(v, e);
     });
+  }
+
+  /**
+   * «Imprimir comanda» (11-dic-2026): el pedido en un papel angosto para la cocina (sirve en la impresora térmica de
+   * 58/80 mm y en una normal). Se arma aparte (`#comanda-impresa`) y la hoja de impresión del CSS esconde todo lo demás.
+   */
+  function imprimirComanda(ctx, d, p) {
+    var vieja = C.documento.getElementById('comanda-impresa');
+    if (vieja) vieja.remove();
+    var lista = Array.isArray(d.productos) ? d.productos : Array.isArray(d.products) ? d.products : [];
+    var unidades = 0;
+    var lineas = lista.map(function (x) {
+      var n = Math.max(1, Math.round(C.num(x.cantidad != null ? x.cantidad : x.quantity)));
+      unidades += n;
+      var ops = Array.isArray(x.opciones) ? x.opciones : Array.isArray(x.selectedModifiers) ? x.selectedModifiers : [];
+      var nota = x.nota != null ? x.nota : x.note;
+      return h('div', { class: 'cm-linea' },
+        h('div', { class: 'cm-prod' }, h('b', null, n + '×'), dato('span', null, x.nombre || x.name || 'Producto')),
+        ops.map(function (op) { return h('div', { class: 'cm-op' }, '+ ', (op.grupo || op.groupName) ? dato('span', null, (op.grupo || op.groupName) + ': ') : null, dato('span', null, op.nombre || op.name || '')); }),
+        nota ? h('div', { class: 'cm-nota' }, h('span', null, 'Nota: '), dato('span', null, nota)) : null);
+    });
+    var hoja = h('div', { id: 'comanda-impresa', class: 'comanda-impresa', 'aria-hidden': 'true' },
+      dato('div', { class: 'cm-tienda' }, ctx.tienda.nombre),
+      h('div', { class: 'cm-num' }, 'Pedido #' + p.id),
+      h('div', { class: 'cm-meta' }, C.fechaHora(p.creadoEn), p.paraRecoger ? h('span', null, ' · PARA RECOGER') : null),
+      p.cliente ? h('div', { class: 'cm-meta' }, h('span', null, 'Cliente: '), dato('span', null, p.cliente)) : null,
+      h('div', { class: 'cm-raya' }),
+      lineas,
+      h('div', { class: 'cm-raya' }),
+      h('div', { class: 'cm-total' }, h('span', null, C.plural(unidades, 'unidad', 'unidades')), h('b', null, C.dolares(p.totalUsd))),
+      h('div', { class: 'cm-pie' }, 'Deliservy · ' + C.fechaHora(new Date())));
+    C.documento.body.appendChild(hoja);
+    C.documento.body.classList.add('imprimiendo');
+    var listo = false;
+    var fin = function () {
+      if (listo) return;
+      listo = true;
+      raiz.removeEventListener('afterprint', fin);
+      C.documento.body.classList.remove('imprimiendo');
+      hoja.remove();
+    };
+    raiz.addEventListener('afterprint', fin);
+    // Un instante después: la capa de idioma traduce la hoja (en inglés) antes de que el navegador la congele.
+    setTimeout(function () {
+      try { raiz.print(); } catch (_) { fin(); C.avisar('Este navegador no deja imprimir.', 'mal'); return; }
+      // Algunos navegadores no avisan al terminar: se limpia igual (la hoja no se ve fuera de la impresión).
+      setTimeout(fin, 60000);
+    }, 60);
   }
 
   /** El repartidor en el mapa, cada 10 s, mientras el pedido va en camino. */
@@ -498,4 +555,11 @@
     refrescar: function () { C.mostrar(); },
   };
   C.filaDePedido = filaDePedido;
+  /** Abre el historial en un día, semana o mes (la paleta de comandos: «pedidos de ayer», «esta semana»…). */
+  C.verHistorial = function (modo, dia) {
+    hist.modo = modo === 'semana' || modo === 'mes' ? modo : 'dia';
+    hist.ancla = dia || C.diaCaracas();
+    hist.estado = 'todos';
+    C.ir('#pedidos/historial');
+  };
 })(window);

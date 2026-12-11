@@ -9,3 +9,14 @@
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
+
+# 11-dic-2026: el panel se instala como app. El manifiesto con su tipo, y el trabajador (sw.js) siempre fresco: el
+# navegador lo revisa en cada visita, así un cambio se nota enseguida.
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "^(sw\.js|app\.webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
